@@ -147,10 +147,12 @@ export const nextLook = (stays: readonly number[], leaves: readonly number[] = [
 export type Mini = Helper & { from: number; to: number; risen: number; walked: number; ducked: number; lids: Lids; awaits?: boolean; look: number; wears: Look; changing?: number; isTall?: boolean }
 export const newMini = ({ doing, helpers, tiny, wants }: Pick<Live, 'doing' | 'helpers' | 'tiny' | 'wants'>, id: number): Mini => {
   const place = helpers.length
-  const look = doing.looks?.find(one => one.id === id)?.look ?? nextLook(helpers.filter(({ leaving }) => leaving === undefined).map(({ look }) => look), helpers.filter(({ leaving }) => leaving !== undefined).map(({ look }) => look))
+  const girl = doing.girls?.find(one => one.id === id)?.who
+  const minis = helpers.filter(one => one.girl === undefined)
+  const look = doing.looks?.find(one => one.id === id)?.look ?? nextLook(minis.filter(({ leaving }) => leaving === undefined).map(({ look }) => look), minis.filter(({ leaving }) => leaving !== undefined).map(({ look }) => look))
 
   // One that sat with another before goes on where it was.
-  return { id, age: tiny.find(one => one.id === id)?.age ?? 0, place, from: place, to: place, risen: 0, walked: WALK, ducked: 0, isHidden: true, lids: lids(), look, wears: wants.minis[look] ?? NOTHING }
+  return { id, age: tiny.find(one => one.id === id)?.age ?? 0, place, from: place, to: place, risen: 0, walked: WALK, ducked: 0, isHidden: true, lids: lids(), look, wears: girl === undefined ? (wants.minis[look] ?? NOTHING) : NOTHING, ...(girl !== undefined && { girl }) }
 }
 /** One on its mini's laptop: how far it has come up and gone down, in frames, and whether it only goes because its mini does. */
 export type Small = Tiny & { risen: number; ducked: number; lids: Lids; isSwept?: boolean }
@@ -832,6 +834,8 @@ const leavesIn = ({ cut }: Mini): number => (cut === undefined ? JUMP : GIVES_OU
  * begun when nothing of it could be missed: not on its way up or off, nor with a message coming to it.
  */
 const dressMini = (live: Live, helper: Mini, isStill: boolean): void => {
+  // DeepSeek-chan has clothes of her own.
+  if (helper.girl !== undefined) return
   const wants = live.wants.minis[helper.look] ?? NOTHING
   if (isStill || helper.risen === 0) {
     helper.wears = wants
@@ -986,7 +990,7 @@ export const move = (live: Live, room: number, isStill: boolean): void => {
     }
     helper.isHidden = helper.risen === 0
     // It is only measured before it goes, or it would jump if that changed on the way.
-    if ((helper.drop ?? 0) === 0 || helper.risen <= 1 || helper.changing === DUCK) helper.isTall = !isSameLook(helper.wears, NOTHING) || live.tiny.some(({ of, seat }) => of === helper.id && seat !== undefined)
+    if ((helper.drop ?? 0) === 0 || helper.risen <= 1 || helper.changing === DUCK) helper.isTall = helper.girl !== undefined || !isSameLook(helper.wears, NOTHING) || live.tiny.some(({ of, seat }) => of === helper.id && seat !== undefined)
     const height = helper.isTall === true ? DRESSED_HEIGHT : HELPER_HEIGHT
     helper.drop = height * (helper.ducked > 0 ? duck(Math.min(1, helper.ducked / DUCK)) : helper.changing !== undefined ? downAt(helper.changing) : 1 - popUp(helper.risen / RISE))
     helper.stride = helper.walked < WALK ? 1 + (Math.floor(helper.walked / 3) % 2) : 0

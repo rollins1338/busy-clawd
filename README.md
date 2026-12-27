@@ -46,6 +46,12 @@ Installing and updating need [Git](https://git-scm.com).
 
 He also shows when a command is still running, when there is no connection, when a subagent fails and when Claude says no. Out of usage, he falls asleep on his keyboard or has a cocoa in his nightcap, and a small clock shows when there is usage again and wakes him.
 
+### DeepSeek-chan
+
+![Six DeepSeek-chans come up beside Clawd one after the other, type, hop and leave](docs/deepseek.gif)
+
+When Claude hands a job to DeepSeek from a command, DeepSeek-chan comes to do it, where a subagent has a mini. There are six of her, each with a look and a computer of her own, and nobody has to turn anything on. She comes for `t3 thread start`, `t3 thread send`, `pi` and `opencode run`, if `deepseek` is on the same line: as the model, or in a comment behind it. She stays until the command is over, also in the background.
+
 <details>
 <summary><b>See all his screens</b></summary>
 <br>
@@ -150,7 +156,7 @@ He does the same things there at half his size, made of nothing but text, with r
 
 ## Privacy
 
-He sees **what kind** of thing Claude is doing, never what you or Claude write. He opens no files, uses no network and has no dependencies. Between sessions he only keeps what you chose in his wardrobe, and what he did last, so that he doesn't repeat himself.
+He sees **what kind** of thing Claude is doing, never what you or Claude write. The one exception is the start of a command, to tell whether it hands a job to DeepSeek. He opens no files, uses no network and has no dependencies. Between sessions he only keeps what you chose in his wardrobe, and what he did last, so that he doesn't repeat himself.
 
 <details>
 <summary><b>Exactly what he uses</b></summary>
@@ -158,6 +164,7 @@ He sees **what kind** of thing Claude is doing, never what you or Claude write. 
 Mods run code with your permissions, so here is the whole list:
 
 - which version of Claude Code this is, for the pictures in his wardrobe
+- of a command Claude runs: only whether it hands a job to DeepSeek, by the name of the program and the word `deepseek` on the same line. What the job is comes after that, and isn't looked at
 - the names of the tools Claude calls, and whether it is thinking, writing or using a tool. He follows only a few of them from start to finish: commands, subagents and messages to other sessions. The rest never pass through him, so they work exactly as they do without him
 - when a response starts and ends, what started it (you, a finished agent, news from something Claude watches, or a loop or reminder), and whether it was answered, refused or cut short, also by a no to a permission
 - the ids and status of subagents, which of them started which, and how each one ended
@@ -202,6 +209,7 @@ claude plugin test .
 | `hooks/crews.ts` | who wears what in each team |
 | `hooks/minis.ts` | how it all looks on a mini |
 | `hooks/tiny.ts` | the tiny ones: agents of an agent |
+| `hooks/deepseek.ts` | the six DeepSeek-chans, and which commands they come for |
 | `hooks/closet.ts` | what everyone has on, and keeping it |
 | `hooks/company.ts` | how many minis he may have beside him |
 | `hooks/window.tsx` | the wardrobe's window |
@@ -239,4 +247,6 @@ Never change or reuse an `id`: people's choices are kept by it. `share` makes on
 
 The terminal version began as [azidancorp's fork](https://github.com/azidancorp/busy-clawd), and the moonwalk and the trip are from [sgvirtzman-ux's](https://github.com/sgvirtzman-ux/busy-clawd).
 
-The code is [MIT](LICENSE). That doesn't cover the Clawd character or the Claude logo, which are Anthropic's.
+DeepSeek-chan is a character by DeepSeek's fans, not by DeepSeek. She is drawn after the whale maid by ZipZipPipe, which is based on Mingyue by Shangshan Wuxing.
+
+The code is [MIT](LICENSE). That doesn't cover the Clawd character or the Claude logo, which are Anthropic's, or the pictures of DeepSeek-chan in `hooks/deepseek.ts` and `docs/deepseek.gif`: those are [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), like the character they are based on.

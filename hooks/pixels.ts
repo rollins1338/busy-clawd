@@ -67,9 +67,9 @@ export const isBack = (): boolean => Math.abs(paint.turned) > 12
 /**
  * Set by `clicks.ts` before a frame in which someone answers a click: each draws a face its own way, his or a helper's, and
  * answers whether it did. `arm` has the pieces of the arm a helper would wave with, `sew` draws the rest of its sleeve once
- * that is so much higher, and `face` what is on its face, by its left eye.
+ * that is so much higher, and `face` what is on its face, by its left eye. `girl` only says how high a DeepSeek-chan has her arm, and whether she smiles.
  */
-export const clicked: { him?: (left: number, y: number, gap: number) => boolean; mini?: (id: number) => boolean; arm?: readonly number[]; sew?: ((by: number) => void) | undefined; face?: ((eye: number, y: number) => void) | undefined } = {}
+export const clicked: { him?: (left: number, y: number, gap: number) => boolean; mini?: (id: number) => boolean; girl?: (id: number) => { arm: number; isSmiling: boolean } | undefined; arm?: readonly number[]; sew?: ((by: number) => void) | undefined; face?: ((eye: number, y: number) => void) | undefined } = {}
 /** On the move, art may stop halfway between two of his pixels: still a whole one on a sharp screen. */
 export const half = (n: number): number => Math.round(n * 2) / 2
 

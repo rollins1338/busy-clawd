@@ -9,6 +9,7 @@ import { chosenHere, chosenNow, lookAtChoices } from './choices'
 import { classicNow, comeOrGo, goFirst, keepClassic, lookAtClassic, visitNow } from './classic'
 import { lookAfterReload, lookAgain, wornNow } from './closet'
 import { companyNow, lookAtCompany } from './company'
+import { callsDeepSeek, MOST_GIRLS, nextGirl } from './deepseek'
 import { DUCK, FRAME_MS, LINGER, LOOKS, nextLook, PAUSE_FOR } from './motion'
 import { lookAtMovement, movementNow } from './movement'
 import { LOWER, rowsFor } from './perch'
@@ -29,11 +30,11 @@ const stage = atom({ plugin: 'busy-clawd', key: 'stage' } as const, FIRST)
 /** Columns kept free at the message box's left end, where the app says `5 subagents working`. */
 const WORDS = 30
 /** How many helpers fit to his left without coming near those words. */
-const roomFor = (floatColumns: number, gutter: number): number => {
+const roomFor = (floatColumns: number, gutter: number, most: number): number => {
   const messageBox = floatColumns - 2 * gutter - 3
   const free = messageBox - WORDS - WIDTH / PER_COLUMN - 2
 
-  return Math.max(0, Math.min(MOST_HELPERS, Math.floor(free / (HELPER_WIDTH / PER_COLUMN))))
+  return Math.max(0, Math.min(most, Math.floor(free / (HELPER_WIDTH / PER_COLUMN))))
 }
 
 /** What the main conversation is doing; `team` only while it waits on its agents with nothing of its own to do. */
@@ -122,11 +123,18 @@ const seat = (id: string): void => {
   const host = hostOf(id)
   if (host !== undefined) return void sitsWith.set(id, host)
   // Its look goes by who else is there, so it isn't one of them yet.
-  giveLook(numberOf(id))
+  if (!girls.has(numberOf(id))) giveLook(numberOf(id))
   sitsWith.delete(id)
 }
 /** Which of the five looks each agent goes by, by its number, and those whose helper may still be there though they have no work. */
 const looks = new Map<number, number>()
+/**
+ * Jobs that Claude handed to DeepSeek are agents of his as well, but for each of them DeepSeek-chan comes: which of her, by its
+ * number, and who came last. `jobs` has those that run in the background, by the id of their command.
+ */
+const girls = new Map<number, number>()
+let lastGirl = -1
+const jobs = new Map<string, string>()
 const lingering = new Map<number, Timer>()
 /** About how long a helper takes to leave: one that is done, one whose work came to nothing, and one that only came for a message. In milliseconds. */
 const LEAVES = 1700
@@ -134,13 +142,13 @@ const GIVES_OUT = 3200
 const VISITS = 6000
 /** Gives an agent the look it had, or else the first that nobody there has. It keeps it for as long as it is there. */
 const giveLook = (number: number): void => {
-  const atWork = [...working].filter(hasMini).map(id => numbers.get(id) ?? 0)
+  const atWork = [...working].filter(hasMini).map(id => numbers.get(id) ?? 0).filter(other => !girls.has(other))
   const had = looks.get(number)
   if (had !== undefined && (atWork.includes(number) || lingering.has(number))) return
   const looksOf = (all: readonly number[]): number[] => all.map(other => looks.get(other) ?? 0)
   // The latest last, and those that are long gone are forgotten.
   looks.delete(number)
-  looks.set(number, nextLook(looksOf(atWork), looksOf([...lingering.keys()].filter(other => !atWork.includes(other))), had))
+  looks.set(number, nextLook(looksOf(atWork), looksOf([...lingering.keys()].filter(other => !atWork.includes(other) && !girls.has(other))), had))
   const gone = [...looks.keys()].filter(other => other !== number && !lingering.has(other) && !atWork.includes(other))
   gone.slice(0, Math.max(0, gone.length - REMEMBERED)).forEach(other => looks.delete(other))
 }
@@ -154,6 +162,8 @@ function linger($: EngineInterface, number: number, ms: number): void {
   lingering.set(number, $.clock.after(ms, () => lingering.delete(number)))
   if (lingering.size > LOOKS) stopLingering([...lingering.keys()][0] ?? number)
 }
+/** Whether an agent with this number is at work, or its helper still on the way out. */
+const isThere = (number: number): boolean => lingering.has(number) || [...working].some(id => numbers.get(id) === number)
 /** How many starts and ends of each were heard. */
 const heard = new Map<string, number>()
 const hears = (id: string): void => void heard.set(id, (heard.get(id) ?? 0) + 1)
@@ -261,6 +271,7 @@ const now = (): Doing => ({
   ...(isCompacted !== undefined && { isCompacted }),
   ...(mail.length > 0 && { mail }),
   ...(looks.size > 0 && { looks: [...looks].map(([id, look]) => ({ id, look })) }),
+  ...([...girls.keys()].some(isThere) && { girls: [...girls].filter(([id]) => isThere(id)).map(([id, who]) => ({ id, who })) }),
   ...(refusals > 0 && { refusals }),
   ...(silly !== undefined && { silly }),
   ...(spentNow() !== undefined && { spent: spentNow() }),
@@ -353,6 +364,18 @@ const leave = ($: EngineInterface, id: string, how?: Cut): void => {
   isOwed &&= isInTurn
   main = isInTurn ? thinking() : isAllWell ? 'done' : isUnasked || (how === 'stopped' && wasCutShort) ? 'pause' : 'idle'
 }
+/** Has DeepSeek-chan come for a job that is being handed over, and answers what it goes by among the agents. */
+const handOver = (call: string): string => {
+  const id = `deepseek ${call}`
+  ;[...girls.keys()].filter(number => !isThere(number)).forEach(number => girls.delete(number))
+  lastGirl = nextGirl(lastGirl, [...girls.values()])
+  girls.set(numberOf(id), lastGirl)
+  // Nobody has to look up who started it.
+  parents.set(id, undefined)
+  join(id)
+
+  return id
+}
 /** Looks up who started an agent, and gives it its place. It takes no time to speak of, and nothing waits for it. */
 async function place($: EngineInterface, id: string): Promise<void> {
   const agents = await $.agent.list().catch(() => [])
@@ -387,7 +410,7 @@ async function recount($: EngineInterface): Promise<void> {
 function startOver($: EngineInterface): void {
   running.clear()
   working.clear()
-  ;[parents, sitsWith, starters, unplaced].forEach(all => all.clear())
+  ;[parents, sitsWith, starters, unplaced, jobs].forEach(all => all.clear())
   ;[...lingering.keys()].forEach(stopLingering)
   heard.clear()
   byTheWay.clear()
@@ -517,6 +540,12 @@ function leaveRunning($: EngineInterface, ids: readonly string[]): void {
 }
 /** One of them is over. Only the last one shows how it went. */
 function end($: EngineInterface, id: string, how: Shell): void {
+  const job = jobs.get(id)
+  if (job !== undefined) {
+    jobs.delete(id)
+    leave($, job, how === 'failed' || how === 'stopped' ? how : undefined)
+    return tell($)
+  }
   if (!shells.delete(id) || shells.size > 0) return
   forgetting?.cancel()
   forgetting = undefined
@@ -748,9 +777,9 @@ export const register: Register = on => {
     if (e.background_tasks !== undefined) {
       const listed = e.background_tasks.filter(({ type, status }) => type === 'shell' && (status === 'running' || status === 'pending')).map(({ id }) => id)
       theirs.forEach(id => listed.includes(id) || theirs.delete(id))
-      const still = listed.filter(id => !theirs.has(id))
+      const still = listed.filter(id => !theirs.has(id) && !jobs.has(id))
       // The note that says how one ended may only come after this.
-      const gone = [...shells].filter(id => !still.includes(id))
+      const gone = [...[...shells].filter(id => !still.includes(id)), ...[...jobs.keys()].filter(id => !listed.includes(id))]
       if (gone.length > 0) $.clock.after(NOTED, () => gone.forEach(id => end($, id, 'stopped')))
       leaveRunning($, still)
     }
@@ -864,6 +893,9 @@ export const register: Register = on => {
       return done
     }
     running.set(e.tool_use_id, doing)
+    // The only commands of which more is looked at than that there is one.
+    const job = doing === 'command' && 'command' in e && callsDeepSeek(e.command) ? handOver(e.tool_use_id) : undefined
+    let how: Cut | undefined = 'stopped'
     // Waiting on an agent never comes before something he is doing himself.
     show($, doing === 'team' ? whatIsLeft() : doing)
 
@@ -872,12 +904,20 @@ export const register: Register = on => {
       // All that is looked at in what a tool answers: whether it is still running in the background, by which id, or was stopped there.
       const { backgroundTaskId, backgroundEndsWithFinalResponse, task_id, agentId, taskId } = Object(done.result) as { [key: string]: unknown }
       if (isUnasked) [backgroundTaskId, agentId, taskId].forEach(id => typeof id === 'string' && byTheWay.add(id))
-      if (typeof backgroundTaskId === 'string' && backgroundEndsWithFinalResponse !== true) leaveRunning($, [backgroundTaskId])
+      how = done.deny !== undefined ? 'stopped' : done.isError === true ? 'failed' : undefined
+      if (typeof backgroundTaskId === 'string' && backgroundEndsWithFinalResponse !== true) {
+        if (job !== undefined && working.has(job)) jobs.set(backgroundTaskId, job)
+        else leaveRunning($, [backgroundTaskId])
+      }
       if (e.tool === 'TaskStop' && typeof task_id === 'string') end($, task_id, 'stopped')
       if (e.tool === TO_SESSION && done.deny === undefined && done.isError !== true && !NOT_THERE.test(done.text ?? '')) post($, 'out')
 
       return done
     } finally {
+      if (job !== undefined && ![...jobs.values()].includes(job)) {
+        leave($, job, how)
+        tell($)
+      }
       // One that only ends after its response was stopped changes nothing any more.
       if (running.delete(e.tool_use_id)) show($, whatIsLeft())
     }
@@ -989,13 +1029,16 @@ export const register: Register = on => {
     const { Box, Client } = $.ui.resolve(e)
     const isTerminal = e.surface === 'terminal'
     const { floatColumns, floatRows, maxColumns } = e.props
-    const room = isTerminal ? roomInTerminal(floatColumns) : roomFor(floatColumns, maxColumns)
-    const rows = isTerminal ? rowsFor(floatRows) : HEIGHT / PER_ROW
-    if (room === undefined || rows === undefined) return next(e)
     const kept = await read($, crew)
     const doing = kept === START ? latest : kept
+    // There is one more of DeepSeek-chan than there are minis.
+    const mostThere = (doing.girls?.length ?? 0) > 0 ? MOST_GIRLS : MOST_HELPERS
+    const room = isTerminal ? roomInTerminal(floatColumns) : roomFor(floatColumns, maxColumns, mostThere)
+    const rows = isTerminal ? rowsFor(floatRows) : HEIGHT / PER_ROW
+    if (room === undefined || rows === undefined) return next(e)
     const [everyone, movement] = await Promise.all([wornNow($), movementNow($)])
-    const most = await companyNow($)
+    const picked = await companyNow($)
+    const most = picked === MOST_HELPERS ? mostThere : picked
     const chosen = await chosenNow($)
     const way = await arrives($, chosen)
     // Something else was ticked, or he can't do it any more. Nothing can be told while something is being drawn.

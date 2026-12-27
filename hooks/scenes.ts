@@ -3,7 +3,8 @@ import { atTheBar } from './bar'
 import type { Act, Cut, Look, ScreenAct } from '../types'
 import { callDrops, compacting, gaveOut, goesOff, goodnight, leftOn, nightcap, NOTICED, ROUND, shaking, signal, signalRest, TRY, trying } from './cases'
 import type { LeftOn, Press } from './cases'
-import { him, IDLES, isIn, turnedFace, turning } from './idles'
+import { barOf, coarseGirl, drawGirl, herComputer, rimOf, TALL } from './deepseek'
+import { during, him, IDLES, isIn, turnedFace, turning } from './idles'
 import { attends, flying, heldPage, hisFace, holdsAt, isHolding, stage } from './mail'
 import type { Known, Place, Plane, Reading, Show, Staged } from './mail'
 import { miniLegs, ownHat, worn } from './minis'
@@ -73,10 +74,13 @@ const batchLine = (n: number, line: number, x: number, room: number): void => {
  * or how it was `cut` short instead.
  * On the move, `drop` is how far down it is behind the message box and `stride` which feet are up. `reads` is there while
  * it has a message, which comes before anything else. `look` is which of the five looks it goes by, and `wears` what it has on.
+ * With `girl` it is a job of DeepSeek's, and which DeepSeek-chan is there for it.
  */
-export type Helper = { look?: number; wears?: Look; id: number; age: number; place: number; leaving?: number; cut?: Cut; isHidden?: boolean; drop?: number; stride?: number; isBlinking?: boolean; reads?: Reading }
+export type Helper = { girl?: number; look?: number; wears?: Look; id: number; age: number; place: number; leaving?: number; cut?: Cut; isHidden?: boolean; drop?: number; stride?: number; isBlinking?: boolean; reads?: Reading }
 const HATS = [GOLD, GREEN, BLUE, RED, '#ee8fb4', MINT, '#a89af0', PALE] as const
 const hatOf = (id: number): string => pick(HATS, id)
+/** The color of an agent's bar: that of its hat, or of her. */
+const colorOf = (one: Helper | Tiny): string => ('girl' in one && one.girl !== undefined ? barOf(one.girl) : hatOf(one.id))
 /** What an agent is told by: its color, and what its mini has on. */
 const knownBy = ({ helpers }: Crew, id: number): Known => ({ color: hatOf(id), worn: worn(helpers.find(one => one.id === id)?.wears) })
 /** Whether its work has already come to nothing. When several do at once, some only get to it a moment later. */
@@ -248,7 +252,7 @@ const SCREENS: Record<ScreenAct, Screen> = {
         // It only fills when that helper has really finished.
         const soFar = Math.min(0.92, 1 - 1 / (1 + helper.age / 300))
         const filled = helper.cut === undefined ? soFar + (1 - soFar) * ease(helper.leaving ?? 0, 0, 5) : soFar
-        const ink = isCut(helper) ? GRAY : hatOf(helper.id)
+        const ink = isCut(helper) ? GRAY : colorOf(helper)
         if (from > 0) r(left, top, from - 2 + (across === 2 ? 1 : 0), thick, ink)
         r(left + from, top, long, thick, '#3a4742')
         r(left + from, top, Math.max(1, filled * long), thick, ink)
@@ -266,8 +270,12 @@ const SCREENS: Record<ScreenAct, Screen> = {
       const tap = p % 26 < 19 ? Math.floor(p / 2) % 2 : -1
       const top = y + Math.floor(h / 2) - 4 + (tap === 1 ? 1 : 0)
       const desk = y + Math.floor(h / 2) + 2
-      const { color, worn: on } = knownBy(crew, id)
       r(left, y + 1, tile, h - 2, '#33443c')
+      if (helper.girl !== undefined && !paint.isCoarse) {
+        const { girl } = helper
+        return within(left, y + 1, left + tile, y + h - 1, () => drawGirl(girl, middle - 13, y - 3, { dip: tap === 1 ? 1 : 0, eyes: isBlinking === true ? 'shut' : 'open' }))
+      }
+      const { color, worn: on } = knownBy(crew, id)
       r(middle - 6, top, 12, desk + 5 - top, CLAY)
       if (on === undefined) ownHat(middle - 6, top, color)
       within(left, y + 1, left + tile, desk + 5, () => on?.body(middle - 6, top, desk + 5))
@@ -679,6 +687,7 @@ const littleScreen = (x: number, y: number, kind: number, t: number, frame: stri
  * it is dressed, its laptop has that color instead, whatever it wears. Agents of its own sit on that laptop.
  */
 const helperAt = (left: number, helper: Helper, { color, worn: on }: Known, tiny: readonly Tiny[]): void => {
+  if (helper.girl !== undefined) return herAt(left, helper, helper.girl)
   const { id, age, cut, drop: down = 0, stride = 0, isBlinking, reads } = helper
   const leaving = cut === undefined && reads === undefined ? helper.leaving : undefined
   const { ey, isNodding } = reads === undefined ? { ey: 0, isNodding: false } : attends(reads)
@@ -754,6 +763,40 @@ const helperAt = (left: number, helper: Helper, { color, worn: on }: Known, tiny
       r(q + 1, top + 3, 1, 1, INK)
     } else if (isBlinking === true || isNodding) r(q - 1, top + 3, 2, 1, INK)
     else r(q, top + 2 + ey, 1, 2, INK)
+  })
+}
+/** DeepSeek-chan at a computer of her own, for a job of DeepSeek's. She hops, shrugs and waves as the minis do. */
+const herAt = (left: number, helper: Helper, girl: number): void => {
+  const { id, age, cut, drop: down = 0, isBlinking } = helper
+  const u = isCut(helper) ? (helper.leaving ?? 0) : undefined
+  const leaving = cut === undefined ? helper.leaving : undefined
+  const t = age + id * 13
+  const isDown = helper.leaving === undefined && t % 26 < 19 && Math.floor(t / 2) % 2 === 1
+  const { up, squash } = jumpAt(leaving ?? 0, 4)
+  const shrug = u === undefined ? 0 : during(u, 11.5, 18, 2)
+  paint.drop = down
+  if (paint.isCoarse) {
+    paint.origin = left + INSET - 1
+    r(17, 32, 16, 16, u === undefined ? rimOf(girl) : cut === 'failed' ? RED : GRAY)
+    if (u === undefined) littleScreen(18, 33, 2, t, rimOf(girl))
+    paint.drop = down - up
+    return coarseGirl(girl, 37 - Math.round(shrug), miniEyes(), isBlinking === true || shrug > 0.5)
+  }
+  paint.origin = left
+  herComputer(girl, t, u === undefined ? undefined : { u, hasFailed: cut === 'failed' })
+  if (leaving !== undefined && leaving >= SPARKS[0] && leaving < SPARKS[1] - 1) {
+    const p = (leaving - SPARKS[0]) / (SPARKS[1] - 1 - SPARKS[0])
+    const spread = 1 - (1 - p) ** 2
+    ;([[-8, -3], [0, -5], [8, -3]] as const).forEach(([dx, dy]) => put(13 + Math.round(dx * spread * 2) / 2, 24 + Math.round(dy * spread * 2) / 2, 1, 1, GOLD))
+  }
+  // Only she jumps, not her computer.
+  paint.drop = down - up
+  const hello = clicked.girl?.(id)
+  drawGirl(girl, 0, HEIGHT - TALL, {
+    dip: isDown ? 1 : Math.round(squash),
+    wag: Math.floor(t / 6) % 2,
+    eyes: leaving !== undefined || hello?.isSmiling === true ? 'happy' : isBlinking === true || shrug > 0.5 ? 'shut' : 'open',
+    arms: leaving !== undefined ? [3, 3] : u !== undefined ? [4 * shrug, 4 * shrug] : [0, hello?.arm ?? 0],
   })
 }
 export const isScreenAct = (scene: Scene): scene is ScreenAct => Object.hasOwn(SCREENS, scene)

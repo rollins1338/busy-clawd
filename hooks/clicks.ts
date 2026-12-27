@@ -322,6 +322,7 @@ export const greet = (live: Live, isStill: boolean): void => {
   const { him, minis } = of(live)
   delete clicked.him
   delete clicked.mini
+  delete clicked.girl
   if (!isGreeting(live)) return
   const { hello } = him
   const his = (left: number, y: number, gap: number): boolean => {
@@ -338,5 +339,11 @@ export const greet = (live: Live, isStill: boolean): void => {
     const mini = minis.get(id)?.hello
 
     return mini !== undefined && drawMini(mini, isStill)
+  }
+  clicked.girl = id => {
+    const mini = minis.get(id)?.hello
+    if (mini === undefined) return undefined
+
+    return isStill ? { arm: 0, isSmiling: (mini.frames ?? -1) >= 0 } : { arm: Math.round(armOf(mini)), isSmiling: turnOf(mini) === 1 && mini.letGo?.isAll !== true }
   }
 }
